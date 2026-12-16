@@ -1,5 +1,5 @@
 --========================================================
--- S1NGLE HUB v3.3 | SILENT AIM FIX + SEPARATE FOV + SIMPLE ESP
+-- S1NGLE HUB v3.5 | SILENT AIM NO-CRASH + BOX ESP
 --========================================================
 
 local Players=game:GetService("Players")
@@ -21,7 +21,7 @@ local Themes={
 local Theme=Themes["Red & Black"]
 
 local Config={
-ESP=false,ESPNames=true,ESPHealth=true,
+ESP=false,ESPNames=true,ESPHealth=true,ESPBoxes=true,
 Aimbot=false,InstantAim=false,AutoShoot=false,
 SilentAim=false,SilentFOV=150,SilentCircle=true,
 AimPart="Head",Smoothness=0.25,FOV=120,FOVCircle=true,
@@ -66,59 +66,68 @@ return best
 end
 
 --========================================================
--- SILENT AIM: Camera.CFrame + Mouse.Hit/Target hook
+-- SILENT AIM
 --========================================================
 
 local silentHooked=false
-local inSilentHook=false
+local silentOK=false
 
 local function installSilentAim()
 if silentHooked then return end
 silentHooked=true
-if not getrawmetatable then return end
+if not hookmetamethod or not getrawmetatable then return end
 local ok,err=pcall(function()
-local mt=getrawmetatable(game)
-local oldIndex=mt.__index
-if setreadonly then setreadonly(mt,false) end
-mt.__index=newcclosure(function(self,key)
-if inSilentHook then return oldIndex(self,key) end
+hookmetamethod(game,"__namecall",newcclosure(function(self,...)
+local method=getnamecallmethod()
 local cfg=_G._s1ngleConfig
 if cfg and cfg.SilentAim then
 local target=_G._s1ngleTarget
 if target and target.part and target.part.Parent then
-if self==workspace.CurrentCamera and key=="CFrame" then
-inSilentHook=true
-local realCF=oldIndex(workspace.CurrentCamera,"CFrame")
-inSilentHook=false
-return CFrame.new(realCF.Position,target.part.Position)
-end
-if self==Player:GetMouse() then
-if key=="Hit" then
-inSilentHook=true
-local realHit=oldIndex(self,"Hit")
-inSilentHook=false
-return CFrame.new(realHit.Position,target.part.Position)
-elseif key=="Target" then
-return target.part
+if method=="Raycast" then
+local args={...}
+args[2]=target.part.Position-args[1]
+return self.Raycast(self,table.unpack(args))
+elseif method=="FindPartOnRay" or method=="FindPartOnRayWithIgnoreList" then
+local args={...}
+args[2]=target.part.Position-args[1].p
+return self[method](self,table.unpack(args))
 end
 end
 end
-end
-return oldIndex(self,key)
+return self[method](self,...)
+end))
+silentOK=true
 end)
-if setreadonly then setreadonly(mt,true) end
-end)
-if not ok then warn("silent aim hook failed: "..tostring(err)) end
+if not ok then
+silentOK=false
+warn("silent aim hook failed: "..tostring(err))
+end
 end
 
 --========================================================
--- SIMPLE ESP: name + HP
+-- ESP: billboard + Drawing box
 --========================================================
 
 local espObjects={}
+
+local function makeBox()
+if not Drawing then return nil end
+local ok,rect=pcall(function()
+local r=Drawing.new("Square")
+r.Visible=false
+r.Thickness=1.5
+r.Color=Color3.fromRGB(200,25,45)
+r.Filled=false
+r.Transparency=1
+return r
+end)
+return ok and rect or nil
+end
+
 local function clearESP()
 for _,obj in pairs(espObjects) do
 if obj.Billboard then obj.Billboard:Destroy() end
+if obj.Box then pcall(function() obj.Box:Remove() end) end
 end
 espObjects={}
 end
@@ -129,6 +138,8 @@ local char=player.Character; if not char then return end
 local humanoid=char:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
 local head=char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
 if not head then return end
+local root=char:FindFirstChild("HumanoidRootPart")
+
 local bb=Instance.new("BillboardGui")
 bb.Name="QueESP"
 bb.Size=UDim2.new(0,180,0,34)
@@ -136,20 +147,42 @@ bb.StudsOffset=Vector3.new(0,2.8,0)
 bb.AlwaysOnTop=true
 bb.Adornee=head
 bb.Parent=head
+
 local nl=Instance.new("TextLabel")
-nl.Size=UDim2.new(1,0,0,18); nl.BackgroundTransparency=1; nl.Text=player.Name
-nl.TextColor3=Color3.fromRGB(255,255,255); nl.TextStrokeTransparency=0
-nl.Font=Enum.Font.SourceSansBold; nl.TextSize=15; nl.Parent=bb
+nl.Size=UDim2.new(1,0,0,18)
+nl.BackgroundTransparency=1
+nl.Text=player.Name
+nl.TextColor3=Color3.fromRGB(255,255,255)
+nl.TextStrokeTransparency=0
+nl.Font=Enum.Font.SourceSansBold
+nl.TextSize=15
+nl.Parent=bb
+
 local hl=Instance.new("TextLabel")
-hl.Size=UDim2.new(1,0,0,16); hl.Position=UDim2.new(0,0,0,18); hl.BackgroundTransparency=1
-hl.TextColor3=Color3.fromRGB(255,80,80); hl.TextStrokeTransparency=0
-hl.Font=Enum.Font.SourceSansBold; hl.TextSize=13; hl.Parent=bb
-espObjects[player]={Character=char,Billboard=bb,NameLabel=nl,HealthLabel=hl}
+hl.Size=UDim2.new(1,0,0,16)
+hl.Position=UDim2.new(0,0,0,18)
+hl.BackgroundTransparency=1
+hl.TextColor3=Color3.fromRGB(255,80,80)
+hl.TextStrokeTransparency=0
+hl.Font=Enum.Font.SourceSansBold
+hl.TextSize=13
+hl.Parent=bb
+
+espObjects[player]={
+Character=char,
+Head=head,
+Root=root,
+Billboard=bb,
+NameLabel=nl,
+HealthLabel=hl,
+Box=makeBox(),
+}
 end
 
 local function removeESP(player)
 local obj=espObjects[player]; if not obj then return end
 if obj.Billboard then obj.Billboard:Destroy() end
+if obj.Box then pcall(function() obj.Box:Remove() end) end
 espObjects[player]=nil
 end
 
@@ -174,23 +207,6 @@ for _,p in pairs(Players:GetPlayers()) do hookChar(p) end
 Players.PlayerAdded:Connect(hookChar)
 Players.PlayerRemoving:Connect(function(p) removeESP(p) end)
 task.spawn(function() while task.wait(0.3) do updateESPObjects() end end)
-
-RunService.RenderStepped:Connect(function()
-if not Config.ESP then return end
-for player,obj in pairs(espObjects) do
-local char=obj.Character
-if not char or not char.Parent then continue end
-local hum=char:FindFirstChildOfClass("Humanoid")
-if not hum then continue end
-obj.NameLabel.Visible=Config.ESPNames
-if Config.ESPHealth then
-obj.HealthLabel.Visible=true
-obj.HealthLabel.Text=math.floor(hum.Health).." HP"
-else
-obj.HealthLabel.Visible=false
-end
-end
-end)
 
 --========================================================
 -- MOVEMENT
@@ -327,7 +343,7 @@ ThemedElements[#ThemedElements+1]={kind="dropdown",btn=btn,list=list}
 end
 
 --========================================================
--- GUI ROOT + FOV CIRCLES + LOGO
+-- GUI ROOT
 --========================================================
 
 local Gui=Instance.new("ScreenGui")
@@ -407,7 +423,7 @@ local Header=Instance.new("Frame")
 Header.Size=UDim2.new(1,0,0,46); Header.BackgroundColor3=Theme.Panel
 Header.BorderSizePixel=0; Header.Parent=Main; Corner(Header,12)
 local HeaderTitle=Label(Header,"S1NGLE HUB",UDim2.new(0,140,1,0),UDim2.new(0,13,0,0),16)
-local TierBadge=Label(Header,"v3.3",UDim2.new(0,90,1,0),UDim2.new(0,140,0,0),10)
+local TierBadge=Label(Header,"v3.5",UDim2.new(0,90,1,0),UDim2.new(0,140,0,0),10)
 TierBadge.TextColor3=Theme.Accent
 local MinButton=Button(Header,"—",UDim2.fromOffset(30,28),UDim2.new(1,-72,0,9))
 local CloseButton=Button(Header,"X",UDim2.fromOffset(30,28),UDim2.new(1,-36,0,9))
@@ -456,11 +472,11 @@ local Welcome=Label(HomePage,"Welcome to S1NGLE HUB",UDim2.new(1,-20,0,30),UDim2
 Welcome.TextXAlignment=Enum.TextXAlignment.Center
 local Username=Label(HomePage,Player.Name,UDim2.new(1,-20,0,25),UDim2.new(0,10,0,134),13)
 Username.TextXAlignment=Enum.TextXAlignment.Center; Username.TextColor3=Theme.Muted
-local UserTier=Label(HomePage,"KEYLESS • v3.3",UDim2.new(1,-20,0,25),UDim2.new(0,10,0,163),12)
+local UserTier=Label(HomePage,"KEYLESS • v3.5",UDim2.new(1,-20,0,25),UDim2.new(0,10,0,163),12)
 UserTier.TextXAlignment=Enum.TextXAlignment.Center; UserTier.TextColor3=Theme.Accent
 
 Pages["COMBAT"].Description.Text="Aimbot, silent aim, target settings."
-Pages["ESP"].Description.Text="Name and HP above players."
+Pages["ESP"].Description.Text="Name, HP, boxes."
 Pages["MOVEMENT"].Description.Text="Speed and jump."
 Pages["SETTINGS"].Description.Text="Theme."
 
@@ -479,12 +495,11 @@ SideButton("SETTINGS",176,function() ShowPage("SETTINGS") end)
 ShowPage("HOME")
 
 --========================================================
--- COMBAT PAGE — Silent Aim expands into its own FOV controls
+-- COMBAT PAGE
 --========================================================
 
 local CombatScroll=Pages["COMBAT"].Scroll
 
--- helper: create a sub-row that lives inside the scroll and is hidden until parent is enabled
 local function makeSilentSubRow()
 local row=Instance.new("Frame")
 row.Name="SilentSubRow"
@@ -492,7 +507,6 @@ row.Size=UDim2.new(1,0,0,44)
 row.BackgroundTransparency=1
 row.Visible=false
 row.Parent=CombatScroll
--- placeholder to keep order; we'll add slider+toggle as children below
 local layout=Instance.new("UIListLayout")
 layout.Padding=UDim.new(0,3)
 layout.Parent=row
@@ -501,7 +515,6 @@ Config.SilentFOV=v
 updateFOVCircles()
 end)
 Toggle(row,"Silent FOV Circle",true,function(v) Config.SilentCircle=v end)
--- grow height dynamically
 row.AutomaticSize=Enum.AutomaticSize.Y
 return row
 end
@@ -513,9 +526,7 @@ Toggle(CombatScroll,"Instant Aim",false,function(v) Config.InstantAim=v end)
 Toggle(CombatScroll,"Auto Shoot",false,function(v) Config.AutoShoot=v end)
 Toggle(CombatScroll,"FOV Circle",true,function(v) Config.FOVCircle=v end)
 
--- Silent Aim: main toggle with sub-row wired below it
-local silentToggle
-silentToggle=Toggle(CombatScroll,"Silent Aim",false,function(v)
+local silentToggle=Toggle(CombatScroll,"Silent Aim",false,function(v)
 Config.SilentAim=v
 if v then
 installSilentAim()
@@ -525,7 +536,6 @@ else
 silentSubRow.Visible=false
 end
 end)
--- parent the sub-row to the scroll, positioned by layout order
 silentSubRow.LayoutOrder=9998
 
 Toggle(CombatScroll,"Team Check",false,function(v) Config.TeamCheck=v end)
@@ -542,6 +552,7 @@ local ESPScroll=Pages["ESP"].Scroll
 Toggle(ESPScroll,"ESP",false,function(v) Config.ESP=v; if not v then clearESP() end end)
 Toggle(ESPScroll,"Names",true,function(v) Config.ESPNames=v end)
 Toggle(ESPScroll,"HP",true,function(v) Config.ESPHealth=v end)
+Toggle(ESPScroll,"Boxes",true,function(v) Config.ESPBoxes=v end)
 
 --========================================================
 -- MOVEMENT PAGE
@@ -659,31 +670,52 @@ end
 RunService.RenderStepped:Connect(function()
 if not Camera then Camera=workspace.CurrentCamera end
 
--- target for silent aim (uses silent FOV)
 local silentTarget=getBestTarget(Config.SilentFOV)
 _G._s1ngleTarget=silentTarget
 
--- target for aimbot (uses regular FOV)
 local aimTarget=getBestTarget(Config.FOV)
 
--- ESP health/name visibility
 if Config.ESP then
-for _,obj in pairs(espObjects) do
+local vp=Camera.ViewportSize
+for player,obj in pairs(espObjects) do
 local char=obj.Character
 if not char or not char.Parent then continue end
 local hum=char:FindFirstChildOfClass("Humanoid")
 if not hum then continue end
 obj.NameLabel.Visible=Config.ESPNames
-obj.HealthLabel.Visible=Config.ESPHealth
-if Config.ESPHealth then obj.HealthLabel.Text=math.floor(hum.Health).." HP" end
+if Config.ESPHealth then
+obj.HealthLabel.Visible=true
+obj.HealthLabel.Text=math.floor(hum.Health).." HP"
+else
+obj.HealthLabel.Visible=false
+end
+if obj.Box then
+local head=char:FindFirstChild("Head")
+local root=char:FindFirstChild("HumanoidRootPart")
+if head and root then
+local top=head.Position+Vector3.new(0,0.5,0)
+local bottom=root.Position-Vector3.new(0,3,0)
+local topScreen,topOn=Camera:WorldToViewportPoint(top)
+local bottomScreen,bottomOn=Camera:WorldToViewportPoint(bottom)
+if topOn and bottomOn then
+local boxHeight=bottomScreen.Y-topScreen.Y
+local boxWidth=boxHeight*0.55
+obj.Box.Size=Vector2.new(boxWidth,boxHeight)
+obj.Box.Position=Vector2.new(topScreen.X-boxWidth/2,topScreen.Y)
+obj.Box.Visible=Config.ESPBoxes
+else
+obj.Box.Visible=false
+end
+else
+obj.Box.Visible=false
+end
+end
 end
 end
 
--- FOV circles
 FOVFrame.Visible=(Config.Aimbot and Config.FOVCircle)
 SilentFOVFrame.Visible=(Config.SilentAim and Config.SilentCircle)
 
--- Aimbot
 if Config.Aimbot and aimTarget then
 local desired=CFrame.new(Camera.CFrame.Position,aimTarget.part.Position)
 if Config.InstantAim then Camera.CFrame=desired
@@ -699,4 +731,4 @@ Camera=workspace.CurrentCamera
 end)
 
 Main.Visible=false
-print("S1NGLE HUB v3.3 loaded")
+print("S1NGLE HUB v3.5 loaded")
