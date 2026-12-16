@@ -1,5 +1,5 @@
 --========================================================
--- S1NGLE HUB v4.1 | MOUSE-HOOK SILENT AIM + UI v4
+-- S1NGLE HUB v4.2 | PURE ASCII, NO SYNTAX RISK
 --========================================================
 
 local Players=game:GetService("Players")
@@ -65,10 +65,6 @@ end
 return best
 end
 
---========================================================
--- SILENT AIM: hook Mouse.Hit / Mouse.Target only
---========================================================
-
 local silentHooked=false
 local silentOK=false
 local inHook=false
@@ -108,10 +104,6 @@ silentOK=false
 warn("silent aim hook failed: "..tostring(err))
 end
 end
-
---========================================================
--- ESP
---========================================================
 
 local espObjects={}
 local function makeBox()
@@ -183,10 +175,6 @@ Players.PlayerAdded:Connect(hookChar)
 Players.PlayerRemoving:Connect(function(p) removeESP(p) end)
 task.spawn(function() while task.wait(0.3) do updateESPObjects() end end)
 
---========================================================
--- MOVEMENT
---========================================================
-
 UIS.JumpRequest:Connect(function()
 if Config.InfiniteJump then
 local char=Player.Character
@@ -199,10 +187,6 @@ task.wait(1)
 local hum=char:FindFirstChildOfClass("Humanoid")
 if hum then hum.WalkSpeed=Config.Speed; hum.UseJumpPower=true; hum.JumpPower=Config.JumpPower end
 end)
-
---========================================================
--- UI HELPERS
---========================================================
 
 local Themed={}
 local function Corner(obj,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r); c.Parent=obj; return c end
@@ -309,7 +293,7 @@ local holder=Instance.new("Frame")
 holder.Size=UDim2.new(1,0,0,34); holder.BackgroundTransparency=1; holder.Parent=parent
 local btn=Instance.new("TextButton")
 btn.Size=UDim2.new(1,0,0,34); btn.BackgroundColor3=Theme.Card; btn.TextColor3=Theme.Text
-btn.Text=default.."    ▾"; btn.TextSize=12; btn.Font=Enum.Font.GothamMedium
+btn.Text=default.."  v"; btn.TextSize=12; btn.Font=Enum.Font.GothamMedium
 btn.BorderSizePixel=0; btn.AutoButtonColor=false; btn.Parent=holder; Corner(btn,8)
 local list=Instance.new("Frame")
 list.Size=UDim2.new(1,0,0,#options*30); list.Position=UDim2.new(0,0,0,36)
@@ -322,20 +306,16 @@ b.BackgroundColor3=Theme.Surface; b.TextColor3=Theme.Text; b.Text=opt
 b.TextSize=12; b.Font=Enum.Font.Gotham; b.BorderSizePixel=0; b.AutoButtonColor=false
 b.Parent=list; Corner(b,5)
 b.MouseButton1Click:Connect(function()
-current=opt; btn.Text=current.."    ▾"; list.Visible=false; open=false
+current=opt; btn.Text=current.."  v"; list.Visible=false; open=false
 if cb then cb(opt) end
 end)
 end
 btn.MouseButton1Click:Connect(function()
 open=not open; list.Visible=open
-btn.Text=current..(open and "    ▴" or "    ▾")
+btn.Text=current..(open and "  ^" or "  v")
 end)
 Themed[#Themed+1]={kind="dropdown",btn=btn,list=list}
 end
-
---========================================================
--- GUI ROOT
---========================================================
 
 local Gui=Instance.new("ScreenGui")
 Gui.Name="S1NGLE_HUB"; Gui.ResetOnSpawn=false; Gui.IgnoreGuiInset=true
@@ -409,11 +389,11 @@ HeaderTitle.TextXAlignment=Enum.TextXAlignment.Left; HeaderTitle.Font=Enum.Font.
 HeaderTitle.TextSize=15; HeaderTitle.TextColor3=Theme.Text; HeaderTitle.Parent=Header
 local VersionBadge=Instance.new("TextLabel")
 VersionBadge.Size=UDim2.new(0,50,0,18); VersionBadge.Position=UDim2.new(1,-110,0.5,-9)
-VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.1"
+VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.2"
 VersionBadge.TextSize=10; VersionBadge.Font=Enum.Font.GothamBold
 VersionBadge.TextColor3=Theme.Accent; VersionBadge.Parent=Header; Corner(VersionBadge,4)
-local MinButton=Button(Header,"—",UDim2.fromOffset(28,26),UDim2.new(1,-68,0.5,-13))
-local CloseButton=Button(Header,"✕",UDim2.fromOffset(28,26),UDim2.new(1,-36,0.5,-13))
+local MinButton=Button(Header,"-",UDim2.fromOffset(28,26),UDim2.new(1,-68,0.5,-13))
+local CloseButton=Button(Header,"X",UDim2.fromOffset(28,26),UDim2.new(1,-36,0.5,-13))
 
 local PlayerBar=Instance.new("Frame")
 PlayerBar.Size=UDim2.new(1,-24,0,26); PlayerBar.Position=UDim2.new(0,12,0,58)
@@ -449,6 +429,75 @@ title.BackgroundTransparency=1; title.Text=name; title.TextXAlignment=Enum.TextX
 title.Font=Enum.Font.GothamBold; title.TextSize=16; title.TextColor3=Theme.Text; title.Parent=page
 local sub=Instance.new("TextLabel")
 sub.Size=UDim2.new(1,-24,0,18); sub.Position=UDim2.new(0,14,0,38)
+sub.BackgroundTransparency=1; sub.Text=desc or ""
+sub.TextXAlignment=Enum.TextXAlignment.Left; sub.Font=Enum.Font.Gotham
+sub.TextSize=11; sub.TextColor3=Theme.Muted; sub.Parent=page
+local scroll=Instance.new("ScrollingFrame")
+scroll.Size=UDim2.new(1,-16,1,-74); scroll.Position=UDim2.new(0,8,0,62)
+scroll.BackgroundTransparency=1; scroll.BorderSizePixel=0
+scroll.ScrollBarThickness=3; scroll.ScrollBarImageColor3=Theme.Border
+scroll.CanvasSize=UDim2.new(0,0,0,0); scroll.AutomaticCanvasSize=Enum.AutomaticSize.Y
+scroll.Parent=page
+local layout=Instance.new("UIListLayout")
+layout.Padding=UDim.new(0,4); layout.SortOrder=Enum.SortOrder.LayoutOrder; layout.Parent=scroll
+Pages[name]={Frame=page,Title=title,Desc=sub,Scroll=scroll}
+end
+CreatePage("Home","Welcome to S1NGLE HUB")
+CreatePage("Combat","Aimbot, silent aim, target acquisition")
+CreatePage("ESP","Name, HP, boxes")
+CreatePage("Movement","Speed and jump")
+CreatePage("Settings","Theme")
+
+local HomePage=Pages["Home"].Frame
+local Avatar=Instance.new("ImageLabel")
+Avatar.Size=UDim2.fromOffset(72,72); Avatar.Position=UDim2.new(0.5,-36,0,10)
+Avatar.BackgroundColor3=Theme.Card; Avatar.BorderSizePixel=0; Avatar.Parent=HomePage; Corner(Avatar,36)
+local AvatarStroke=Stroke(Avatar,Theme.Accent,2)
+local ok,thumb=pcall(function()
+return Players:GetUserThumbnailAsync(Player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
+end)
+if ok then Avatar.Image=thumb end
+local Welcome=Instance.new("TextLabel")
+Welcome.Size=UDim2.new(1,-20,0,26); Welcome.Position=UDim2.new(0,10,0,92)
+Welcome.BackgroundTransparency=1; Welcome.Text="Welcome, "..Player.Name
+Welcome.TextXAlignment=Enum.TextXAlignment.Center; Welcome.Font=Enum.Font.GothamBold
+Welcome.TextSize=15; Welcome.TextColor3=Theme.Text; Welcome.Parent=HomePage
+local KeylessBadge=Instance.new("TextLabel")
+KeylessBadge.Size=UDim2.new(0,100,0,20); KeylessBadge.Position=UDim2.new(0.5,-50,0,122)
+KeylessBadge.BackgroundColor3=Theme.Card; KeylessBadge.Text="KEYLESS"
+KeylessBadge.Font=Enum.Font.GothamBold; KeylessBadge.TextSize=10
+KeylessBadge.TextColor3=Theme.Accent; KeylessBadge.Parent=HomePage; Corner(KeylessBadge,4)
+
+local function ShowPage(name)
+for pn,data in pairs(Pages) do data.Frame.Visible=(pn==name) end
+end
+local function SideButton(text,cb)
+local b=Instance.new("TextButton")
+b.Size=UDim2.new(1,-8,0,30); b.BackgroundColor3=Theme.Surface
+b.Text=text; b.TextSize=12; b.Font=Enum.Font.GothamMedium
+b.TextColor3=Theme.Muted; b.BorderSizePixel=0; b.AutoButtonColor=false
+b.Parent=Sidebar; Corner(b,6)
+b.MouseButton1Click:Connect(function()
+cb()
+b.BackgroundColor3=Theme.Accent; b.TextColor3=Theme.Text
+end)
+Themed[#Themed+1]={kind="sidebtn",btn=b}
+return b
+end
+SideButton("Home",function() ShowPage("Home") end)
+SideButton("Combat",function() ShowPage("Combat") end)
+SideButton("ESP",function() ShowPage("ESP") end)
+SideButton("Movement",function() ShowPage("Movement") end)
+SideButton("Settings",function() ShowPage("Settings") end)
+ShowPage("Home")
+
+local CombatScroll=Pages["Combat"].Scroll
+SectionHeader(CombatScroll,"Aimbot")
+Toggle(CombatScroll,"Aimbot",false,function(v) Config.Aimbot=v end)
+Toggle(CombatScroll,"Instant Aim",false,function(v) Config.InstantAim=v end)
+Toggle(CombatScroll,"Auto Shoot",false,function(v) Config.AutoShoot=v end)
+Toggle(CombatScroll,"FOV Circle",true,function(v) Config.FOVCircle=v end)
+Slider(CombatScroll,"FOV Radius",20,400,120,function(v) Config.FOV=v; updateFOVCircles() end)
 Slider(CombatScroll,"Smoothness",0.05,1,0.25,function(v) Config.Smoothness=v end)
 
 SectionHeader(CombatScroll,"Silent Aim")
@@ -466,7 +515,6 @@ Dropdown(CombatScroll,{"Head","HumanoidRootPart","UpperTorso"},"Head",function(v
 Toggle(CombatScroll,"Team Check",false,function(v) Config.TeamCheck=v end)
 Toggle(CombatScroll,"Wall Check",false,function(v) Config.WallCheck=v end)
 
--- ESP
 local ESPScroll=Pages["ESP"].Scroll
 SectionHeader(ESPScroll,"Overlay")
 Toggle(ESPScroll,"ESP",false,function(v) Config.ESP=v; if not v then clearESP() end end)
@@ -474,7 +522,6 @@ Toggle(ESPScroll,"Names",true,function(v) Config.ESPNames=v end)
 Toggle(ESPScroll,"HP",true,function(v) Config.ESPHealth=v end)
 Toggle(ESPScroll,"Boxes",true,function(v) Config.ESPBoxes=v end)
 
--- Movement
 local MoveScroll=Pages["Movement"].Scroll
 SectionHeader(MoveScroll,"Character")
 Slider(MoveScroll,"Walk Speed",16,200,16,function(v)
@@ -489,7 +536,6 @@ if hum then hum.UseJumpPower=true; hum.JumpPower=v end
 end)
 Toggle(MoveScroll,"Infinite Jump",false,function(v) Config.InfiniteJump=v end)
 
--- Settings
 local SettingsScroll=Pages["Settings"].Scroll
 SectionHeader(SettingsScroll,"Appearance")
 Dropdown(SettingsScroll,{"Midnight","Light","Purple"},"Midnight",function(name)
@@ -529,7 +575,6 @@ end
 end
 end)
 
--- Window controls
 Logo.MouseButton1Click:Connect(function()
 Main.Visible=not Main.Visible
 if Main.Visible then
@@ -566,7 +611,6 @@ Dragging=false
 end
 end)
 
--- Main loop
 local lastShot=0
 local function click()
 pcall(function()
@@ -625,4 +669,4 @@ Camera=workspace.CurrentCamera
 end)
 
 Main.Visible=false
-print("S1NGLE HUB v4.1 loaded")
+print("S1NGLE HUB v4.2 loaded")
