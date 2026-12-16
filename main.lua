@@ -1,5 +1,5 @@
 --========================================================
--- S1NGLE HUB v4.3 | MOVEMENT SAFE + FIRST SILENT AIM
+-- S1NGLE HUB v4.4 | AIMBOT ALWAYS-ON + SILENT AIM FIXED
 --========================================================
 
 local Players=game:GetService("Players")
@@ -66,7 +66,7 @@ return best
 end
 
 --========================================================
--- SILENT AIM — first-module version (raycast redirect)
+-- SILENT AIM: hookfunction on Raycast + __namecall fallback
 --========================================================
 
 local silentHooked=false
@@ -75,8 +75,27 @@ local silentOK=false
 local function installSilentAim()
 if silentHooked then return end
 silentHooked=true
+
+local ok1,err1=pcall(function()
+if not hookfunction then return end
+local oldRaycast=workspace.Raycast
+hookfunction(oldRaycast,function(self,...)
+local args={...}
+local cfg=_G._s1ngleConfig
+if cfg and cfg.SilentAim then
+local target=_G._s1ngleTarget
+if target and target.part and target.part.Parent then
+if typeof(args[1])=="Vector3" and typeof(args[2])=="Vector3" then
+args[2]=target.part.Position-args[1]
+end
+end
+end
+return oldRaycast(self,table.unpack(args))
+end)
+end)
+
+local ok2,err2=pcall(function()
 if not hookmetamethod or not getrawmetatable then return end
-local ok,err=pcall(function()
 hookmetamethod(game,"__namecall",newcclosure(function(self,...)
 local method=getnamecallmethod()
 local cfg=_G._s1ngleConfig
@@ -100,11 +119,11 @@ end
 end
 return self[method](self,...)
 end))
-silentOK=true
 end)
-if not ok then
-silentOK=false
-warn("silent aim hook failed: "..tostring(err))
+
+silentOK=ok1 or ok2
+if not silentOK then
+warn("silent aim hook failed: "..tostring(err1).." / "..tostring(err2))
 end
 end
 
@@ -209,8 +228,7 @@ local function Stroke(obj,col,t) local s=Instance.new("UIStroke"); s.Color=col; 
 
 local function SectionHeader(parent,text)
 local holder=Instance.new("Frame")
-holder.Size=UDim2.new(1,0,0,28); holder.BackgroundTransparency=1; holder.Parent=parent
-holder.Active=false
+holder.Size=UDim2.new(1,0,0,28); holder.BackgroundTransparency=1; holder.Parent=parent; holder.Active=false
 local bar=Instance.new("Frame")
 bar.Size=UDim2.new(0,3,0,14); bar.Position=UDim2.new(0,0,0.5,-7)
 bar.BackgroundColor3=Theme.Accent; bar.BorderSizePixel=0; bar.Parent=holder; Corner(bar,2)
@@ -261,8 +279,7 @@ vl.Text=string.format("%.2f",default); vl.TextXAlignment=Enum.TextXAlignment.Rig
 vl.Font=Enum.Font.GothamBold; vl.TextSize=13; vl.TextColor3=Theme.Accent; vl.Parent=row
 local hit=Instance.new("Frame")
 hit.Size=UDim2.new(1,0,0,20); hit.Position=UDim2.new(0,0,0,22)
-hit.BackgroundColor3=Theme.Border; hit.BorderSizePixel=0; hit.Parent=row; Corner(hit,4)
-hit.Active=false
+hit.BackgroundColor3=Theme.Border; hit.BorderSizePixel=0; hit.Parent=row; Corner(hit,4); hit.Active=false
 local fill=Instance.new("Frame")
 fill.Size=UDim2.new(0.5,0,1,0); fill.BackgroundColor3=Theme.Accent; fill.BorderSizePixel=0; fill.Parent=hit; Corner(fill,4)
 local value=default
@@ -398,7 +415,7 @@ HeaderTitle.TextXAlignment=Enum.TextXAlignment.Left; HeaderTitle.Font=Enum.Font.
 HeaderTitle.TextSize=15; HeaderTitle.TextColor3=Theme.Text; HeaderTitle.Parent=Header
 local VersionBadge=Instance.new("TextLabel")
 VersionBadge.Size=UDim2.new(0,50,0,18); VersionBadge.Position=UDim2.new(1,-110,0.5,-9)
-VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.3"
+VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.4"
 VersionBadge.TextSize=10; VersionBadge.Font=Enum.Font.GothamBold
 VersionBadge.TextColor3=Theme.Accent; VersionBadge.Parent=Header; Corner(VersionBadge,4)
 local MinButton=Instance.new("TextButton")
@@ -426,8 +443,7 @@ PlayerInfo.TextSize=12; PlayerInfo.TextColor3=Theme.Muted; PlayerInfo.Parent=Pla
 
 local Sidebar=Instance.new("Frame")
 Sidebar.Size=UDim2.new(0,128,1,-120); Sidebar.Position=UDim2.new(0,12,0,88)
-Sidebar.BackgroundColor3=Theme.Surface; Sidebar.BorderSizePixel=0; Sidebar.Parent=Main; Corner(Sidebar,10)
-Sidebar.Active=false
+Sidebar.BackgroundColor3=Theme.Surface; Sidebar.BorderSizePixel=0; Sidebar.Parent=Main; Corner(Sidebar,10); Sidebar.Active=false
 local SideLayout=Instance.new("UIListLayout")
 SideLayout.Padding=UDim.new(0,4); SideLayout.Parent=Sidebar
 
@@ -647,7 +663,6 @@ _G._s1ngleTarget=silentTarget
 
 local aimTarget=getBestTarget(Config.FOV)
 
--- ESP update
 if Config.ESP then
 for player,obj in pairs(espObjects) do
 local char=obj.Character
@@ -681,22 +696,12 @@ end
 FOVFrame.Visible=(Config.Aimbot and Config.FOVCircle)
 SilentFOVFrame.Visible=(Config.SilentAim and Config.SilentCircle)
 
--- Aimbot ONLY when a target is in FOV and the player is aiming (RMB on PC, touching on mobile)
--- and only while movement is not being heavily used -- keeps WASD / thumbstick free
 if Config.Aimbot and aimTarget then
-local aiming = false
-if UIS.TouchEnabled and not UIS.KeyboardEnabled then
-aiming = true
-else
-aiming = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-end
-if aiming then
 local desired=CFrame.new(Camera.CFrame.Position,aimTarget.part.Position)
 if Config.InstantAim then Camera.CFrame=desired
 else Camera.CFrame=Camera.CFrame:Lerp(desired,Config.Smoothness) end
 if Config.AutoShoot and os.clock()-lastShot>0.1 then
 lastShot=os.clock(); click()
-end
 end
 end
 end)
@@ -706,4 +711,4 @@ Camera=workspace.CurrentCamera
 end)
 
 Main.Visible=false
-print("S1NGLE HUB v4.3 loaded")
+print("S1NGLE HUB v4.4 loaded")
