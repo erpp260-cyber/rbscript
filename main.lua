@@ -1,5 +1,5 @@
 --========================================================
--- S1NGLE HUB v4.4 | AIMBOT ALWAYS-ON + SILENT AIM FIXED
+-- S1NGLE HUB v4.5 | FAST SILENT AIM + UI v4
 --========================================================
 
 local Players=game:GetService("Players")
@@ -66,49 +66,35 @@ return best
 end
 
 --========================================================
--- SILENT AIM: hookfunction on Raycast + __namecall fallback
+-- FAST SILENT AIM (minimal hot path)
 --========================================================
 
 local silentHooked=false
-local silentOK=false
 
 local function installSilentAim()
 if silentHooked then return end
 silentHooked=true
-
-local ok1,err1=pcall(function()
-if not hookfunction then return end
-local oldRaycast=workspace.Raycast
-hookfunction(oldRaycast,function(self,...)
-local args={...}
-local cfg=_G._s1ngleConfig
-if cfg and cfg.SilentAim then
-local target=_G._s1ngleTarget
-if target and target.part and target.part.Parent then
-if typeof(args[1])=="Vector3" and typeof(args[2])=="Vector3" then
-args[2]=target.part.Position-args[1]
-end
-end
-end
-return oldRaycast(self,table.unpack(args))
-end)
-end)
-
-local ok2,err2=pcall(function()
 if not hookmetamethod or not getrawmetatable then return end
+local ok,err=pcall(function()
 hookmetamethod(game,"__namecall",newcclosure(function(self,...)
 local method=getnamecallmethod()
+if method=="Raycast" then
 local cfg=_G._s1ngleConfig
 if cfg and cfg.SilentAim then
 local target=_G._s1ngleTarget
 if target and target.part and target.part.Parent then
-if method=="Raycast" then
 local args={...}
 if typeof(args[1])=="Vector3" and typeof(args[2])=="Vector3" then
 args[2]=target.part.Position-args[1]
 end
 return self.Raycast(self,table.unpack(args))
+end
+end
 elseif method=="FindPartOnRay" or method=="FindPartOnRayWithIgnoreList" then
+local cfg=_G._s1ngleConfig
+if cfg and cfg.SilentAim then
+local target=_G._s1ngleTarget
+if target and target.part and target.part.Parent then
 local args={...}
 if typeof(args[1])=="Ray" then
 args[1]=Ray.new(args[1].Origin,target.part.Position-args[1].Origin)
@@ -120,11 +106,7 @@ end
 return self[method](self,...)
 end))
 end)
-
-silentOK=ok1 or ok2
-if not silentOK then
-warn("silent aim hook failed: "..tostring(err1).." / "..tostring(err2))
-end
+if not ok then warn("silent aim hook failed: "..tostring(err)) end
 end
 
 --========================================================
@@ -415,7 +397,7 @@ HeaderTitle.TextXAlignment=Enum.TextXAlignment.Left; HeaderTitle.Font=Enum.Font.
 HeaderTitle.TextSize=15; HeaderTitle.TextColor3=Theme.Text; HeaderTitle.Parent=Header
 local VersionBadge=Instance.new("TextLabel")
 VersionBadge.Size=UDim2.new(0,50,0,18); VersionBadge.Position=UDim2.new(1,-110,0.5,-9)
-VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.4"
+VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.5"
 VersionBadge.TextSize=10; VersionBadge.Font=Enum.Font.GothamBold
 VersionBadge.TextColor3=Theme.Accent; VersionBadge.Parent=Header; Corner(VersionBadge,4)
 local MinButton=Instance.new("TextButton")
@@ -644,10 +626,6 @@ Dragging=false
 end
 end)
 
---========================================================
--- MAIN LOOP
---========================================================
-
 local lastShot=0
 local function click()
 pcall(function()
@@ -711,4 +689,4 @@ Camera=workspace.CurrentCamera
 end)
 
 Main.Visible=false
-print("S1NGLE HUB v4.4 loaded")
+print("S1NGLE HUB v4.5 loaded")
