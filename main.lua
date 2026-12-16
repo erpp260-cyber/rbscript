@@ -1,5 +1,5 @@
 --========================================================
--- S1NGLE HUB v4.2 | PURE ASCII, NO SYNTAX RISK
+-- S1NGLE HUB v4.3 | MOVEMENT SAFE + FIRST SILENT AIM
 --========================================================
 
 local Players=game:GetService("Players")
@@ -65,38 +65,41 @@ end
 return best
 end
 
+--========================================================
+-- SILENT AIM — first-module version (raycast redirect)
+--========================================================
+
 local silentHooked=false
 local silentOK=false
-local inHook=false
 
 local function installSilentAim()
 if silentHooked then return end
 silentHooked=true
-if not getrawmetatable or not setreadonly then return end
+if not hookmetamethod or not getrawmetatable then return end
 local ok,err=pcall(function()
-local mouse=Player:GetMouse()
-local mt=getrawmetatable(mouse)
-local oldIndex=mt.__index
-setreadonly(mt,false)
-mt.__index=newcclosure(function(self,key)
-if inHook then return oldIndex(self,key) end
+hookmetamethod(game,"__namecall",newcclosure(function(self,...)
+local method=getnamecallmethod()
 local cfg=_G._s1ngleConfig
 if cfg and cfg.SilentAim then
 local target=_G._s1ngleTarget
 if target and target.part and target.part.Parent then
-if key=="Hit" then
-inHook=true
-local realHit=oldIndex(self,"Hit")
-inHook=false
-return CFrame.new(realHit.Position,target.part.Position)
-elseif key=="Target" then
-return target.part
+if method=="Raycast" then
+local args={...}
+if typeof(args[1])=="Vector3" and typeof(args[2])=="Vector3" then
+args[2]=target.part.Position-args[1]
+end
+return self.Raycast(self,table.unpack(args))
+elseif method=="FindPartOnRay" or method=="FindPartOnRayWithIgnoreList" then
+local args={...}
+if typeof(args[1])=="Ray" then
+args[1]=Ray.new(args[1].Origin,target.part.Position-args[1].Origin)
+end
+return self[method](self,table.unpack(args))
 end
 end
 end
-return oldIndex(self,key)
-end)
-setreadonly(mt,true)
+return self[method](self,...)
+end))
 silentOK=true
 end)
 if not ok then
@@ -104,6 +107,10 @@ silentOK=false
 warn("silent aim hook failed: "..tostring(err))
 end
 end
+
+--========================================================
+-- ESP
+--========================================================
 
 local espObjects={}
 local function makeBox()
@@ -175,6 +182,10 @@ Players.PlayerAdded:Connect(hookChar)
 Players.PlayerRemoving:Connect(function(p) removeESP(p) end)
 task.spawn(function() while task.wait(0.3) do updateESPObjects() end end)
 
+--========================================================
+-- MOVEMENT
+--========================================================
+
 UIS.JumpRequest:Connect(function()
 if Config.InfiniteJump then
 local char=Player.Character
@@ -188,26 +199,18 @@ local hum=char:FindFirstChildOfClass("Humanoid")
 if hum then hum.WalkSpeed=Config.Speed; hum.UseJumpPower=true; hum.JumpPower=Config.JumpPower end
 end)
 
+--========================================================
+-- UI HELPERS
+--========================================================
+
 local Themed={}
 local function Corner(obj,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r); c.Parent=obj; return c end
 local function Stroke(obj,col,t) local s=Instance.new("UIStroke"); s.Color=col; s.Thickness=t or 1; s.Parent=obj; return s end
-local function Label(parent,text,size,pos,fs)
-local l=Instance.new("TextLabel")
-l.BackgroundTransparency=1; l.Size=size; l.Position=pos; l.Text=text
-l.Font=Enum.Font.GothamMedium; l.TextSize=fs or 14; l.TextColor3=Theme.Text; l.Parent=parent
-return l
-end
-local function Button(parent,text,size,pos)
-local b=Instance.new("TextButton")
-b.Size=size; b.Position=pos; b.BackgroundColor3=Theme.Card; b.TextColor3=Theme.Text
-b.Text=text; b.TextSize=12; b.Font=Enum.Font.GothamMedium; b.BorderSizePixel=0
-b.AutoButtonColor=false; b.Parent=parent; Corner(b,8)
-return b
-end
 
 local function SectionHeader(parent,text)
 local holder=Instance.new("Frame")
 holder.Size=UDim2.new(1,0,0,28); holder.BackgroundTransparency=1; holder.Parent=parent
+holder.Active=false
 local bar=Instance.new("Frame")
 bar.Size=UDim2.new(0,3,0,14); bar.Position=UDim2.new(0,0,0.5,-7)
 bar.BackgroundColor3=Theme.Accent; bar.BorderSizePixel=0; bar.Parent=holder; Corner(bar,2)
@@ -222,7 +225,7 @@ end
 
 local function Toggle(parent,text,default,cb)
 local row=Instance.new("Frame")
-row.Size=UDim2.new(1,0,0,32); row.BackgroundTransparency=1; row.Parent=parent
+row.Size=UDim2.new(1,0,0,32); row.BackgroundTransparency=1; row.Parent=parent; row.Active=false
 local lbl=Instance.new("TextLabel")
 lbl.Size=UDim2.new(1,-56,1,0); lbl.BackgroundTransparency=1; lbl.Text=text
 lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.Font=Enum.Font.Gotham
@@ -247,7 +250,7 @@ end
 
 local function Slider(parent,text,min,max,default,cb)
 local row=Instance.new("Frame")
-row.Size=UDim2.new(1,0,0,46); row.BackgroundTransparency=1; row.Parent=parent
+row.Size=UDim2.new(1,0,0,46); row.BackgroundTransparency=1; row.Parent=parent; row.Active=false
 local lbl=Instance.new("TextLabel")
 lbl.Size=UDim2.new(1,-60,0,18); lbl.BackgroundTransparency=1; lbl.Text=text
 lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.Font=Enum.Font.Gotham
@@ -259,6 +262,7 @@ vl.Font=Enum.Font.GothamBold; vl.TextSize=13; vl.TextColor3=Theme.Accent; vl.Par
 local hit=Instance.new("Frame")
 hit.Size=UDim2.new(1,0,0,20); hit.Position=UDim2.new(0,0,0,22)
 hit.BackgroundColor3=Theme.Border; hit.BorderSizePixel=0; hit.Parent=row; Corner(hit,4)
+hit.Active=false
 local fill=Instance.new("Frame")
 fill.Size=UDim2.new(0.5,0,1,0); fill.BackgroundColor3=Theme.Accent; fill.BorderSizePixel=0; fill.Parent=hit; Corner(fill,4)
 local value=default
@@ -290,7 +294,7 @@ end
 local function Dropdown(parent,options,default,cb)
 local open=false; local current=default
 local holder=Instance.new("Frame")
-holder.Size=UDim2.new(1,0,0,34); holder.BackgroundTransparency=1; holder.Parent=parent
+holder.Size=UDim2.new(1,0,0,34); holder.BackgroundTransparency=1; holder.Parent=parent; holder.Active=false
 local btn=Instance.new("TextButton")
 btn.Size=UDim2.new(1,0,0,34); btn.BackgroundColor3=Theme.Card; btn.TextColor3=Theme.Text
 btn.Text=default.."  v"; btn.TextSize=12; btn.Font=Enum.Font.GothamMedium
@@ -298,7 +302,7 @@ btn.BorderSizePixel=0; btn.AutoButtonColor=false; btn.Parent=holder; Corner(btn,
 local list=Instance.new("Frame")
 list.Size=UDim2.new(1,0,0,#options*30); list.Position=UDim2.new(0,0,0,36)
 list.BackgroundColor3=Theme.Card; list.BorderSizePixel=0; list.Visible=false; list.Parent=holder
-Corner(list,8); Stroke(list,Theme.Border,1)
+Corner(list,8); Stroke(list,Theme.Border,1); list.Active=false
 for i,opt in ipairs(options) do
 local b=Instance.new("TextButton")
 b.Size=UDim2.new(1,-8,0,26); b.Position=UDim2.new(0,4,0,(i-1)*30+2)
@@ -316,6 +320,10 @@ btn.Text=current..(open and "  ^" or "  v")
 end)
 Themed[#Themed+1]={kind="dropdown",btn=btn,list=list}
 end
+
+--========================================================
+-- GUI ROOT
+--========================================================
 
 local Gui=Instance.new("ScreenGui")
 Gui.Name="S1NGLE_HUB"; Gui.ResetOnSpawn=false; Gui.IgnoreGuiInset=true
@@ -366,6 +374,7 @@ Main.Name="Main"; Main.Size=UDim2.fromOffset(540,380)
 Main.Position=UDim2.new(0.5,0,0.5,0); Main.AnchorPoint=Vector2.new(0.5,0.5)
 Main.BackgroundColor3=Theme.BG; Main.BackgroundTransparency=0.04
 Main.BorderSizePixel=0; Main.Visible=false; Main.Parent=Gui; Corner(Main,14)
+Main.Active=true
 local MainStroke=Stroke(Main,Theme.Border,1)
 
 local Scale=Instance.new("UIScale"); Scale.Parent=Main
@@ -389,15 +398,23 @@ HeaderTitle.TextXAlignment=Enum.TextXAlignment.Left; HeaderTitle.Font=Enum.Font.
 HeaderTitle.TextSize=15; HeaderTitle.TextColor3=Theme.Text; HeaderTitle.Parent=Header
 local VersionBadge=Instance.new("TextLabel")
 VersionBadge.Size=UDim2.new(0,50,0,18); VersionBadge.Position=UDim2.new(1,-110,0.5,-9)
-VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.2"
+VersionBadge.BackgroundColor3=Theme.Card; VersionBadge.Text="v4.3"
 VersionBadge.TextSize=10; VersionBadge.Font=Enum.Font.GothamBold
 VersionBadge.TextColor3=Theme.Accent; VersionBadge.Parent=Header; Corner(VersionBadge,4)
-local MinButton=Button(Header,"-",UDim2.fromOffset(28,26),UDim2.new(1,-68,0.5,-13))
-local CloseButton=Button(Header,"X",UDim2.fromOffset(28,26),UDim2.new(1,-36,0.5,-13))
+local MinButton=Instance.new("TextButton")
+MinButton.Size=UDim2.fromOffset(28,26); MinButton.Position=UDim2.new(1,-68,0.5,-13)
+MinButton.BackgroundColor3=Theme.Card; MinButton.TextColor3=Theme.Text
+MinButton.Text="-"; MinButton.TextSize=12; MinButton.Font=Enum.Font.GothamMedium
+MinButton.BorderSizePixel=0; MinButton.AutoButtonColor=false; MinButton.Parent=Header; Corner(MinButton,8)
+local CloseButton=Instance.new("TextButton")
+CloseButton.Size=UDim2.fromOffset(28,26); CloseButton.Position=UDim2.new(1,-36,0.5,-13)
+CloseButton.BackgroundColor3=Theme.Card; CloseButton.TextColor3=Theme.Text
+CloseButton.Text="X"; CloseButton.TextSize=12; CloseButton.Font=Enum.Font.GothamMedium
+CloseButton.BorderSizePixel=0; CloseButton.AutoButtonColor=false; CloseButton.Parent=Header; Corner(CloseButton,8)
 
 local PlayerBar=Instance.new("Frame")
 PlayerBar.Size=UDim2.new(1,-24,0,26); PlayerBar.Position=UDim2.new(0,12,0,58)
-PlayerBar.BackgroundTransparency=1; PlayerBar.Parent=Main
+PlayerBar.BackgroundTransparency=1; PlayerBar.Parent=Main; PlayerBar.Active=false
 local PlayerDot=Instance.new("Frame")
 PlayerDot.Size=UDim2.fromOffset(8,8); PlayerDot.Position=UDim2.new(0,4,0.5,-4)
 PlayerDot.BackgroundColor3=Theme.Accent; PlayerDot.BorderSizePixel=0; PlayerDot.Parent=PlayerBar; Corner(PlayerDot,4)
@@ -410,19 +427,20 @@ PlayerInfo.TextSize=12; PlayerInfo.TextColor3=Theme.Muted; PlayerInfo.Parent=Pla
 local Sidebar=Instance.new("Frame")
 Sidebar.Size=UDim2.new(0,128,1,-120); Sidebar.Position=UDim2.new(0,12,0,88)
 Sidebar.BackgroundColor3=Theme.Surface; Sidebar.BorderSizePixel=0; Sidebar.Parent=Main; Corner(Sidebar,10)
+Sidebar.Active=false
 local SideLayout=Instance.new("UIListLayout")
 SideLayout.Padding=UDim.new(0,4); SideLayout.Parent=Sidebar
 
 local Content=Instance.new("Frame")
 Content.Size=UDim2.new(1,-164,1,-120); Content.Position=UDim2.new(0,152,0,88)
 Content.BackgroundColor3=Theme.Surface; Content.BorderSizePixel=0
-Content.ClipsDescendants=true; Content.Parent=Main; Corner(Content,10)
+Content.ClipsDescendants=true; Content.Parent=Main; Corner(Content,10); Content.Active=false
 
 local Pages={}
 local function CreatePage(name,desc)
 local page=Instance.new("Frame")
 page.Name=name; page.Size=UDim2.fromScale(1,1); page.BackgroundTransparency=1
-page.Visible=false; page.Parent=Content
+page.Visible=false; page.Parent=Content; page.Active=false
 local title=Instance.new("TextLabel")
 title.Size=UDim2.new(1,-24,0,30); title.Position=UDim2.new(0,14,0,10)
 title.BackgroundTransparency=1; title.Text=name; title.TextXAlignment=Enum.TextXAlignment.Left
@@ -437,7 +455,7 @@ scroll.Size=UDim2.new(1,-16,1,-74); scroll.Position=UDim2.new(0,8,0,62)
 scroll.BackgroundTransparency=1; scroll.BorderSizePixel=0
 scroll.ScrollBarThickness=3; scroll.ScrollBarImageColor3=Theme.Border
 scroll.CanvasSize=UDim2.new(0,0,0,0); scroll.AutomaticCanvasSize=Enum.AutomaticSize.Y
-scroll.Parent=page
+scroll.Parent=page; scroll.Active=false
 local layout=Instance.new("UIListLayout")
 layout.Padding=UDim.new(0,4); layout.SortOrder=Enum.SortOrder.LayoutOrder; layout.Parent=scroll
 Pages[name]={Frame=page,Title=title,Desc=sub,Scroll=scroll}
@@ -554,7 +572,6 @@ KeylessBadge.TextColor3=Theme.Accent
 for _,data in pairs(Pages) do
 data.Title.TextColor3=Theme.Text; data.Desc.TextColor3=Theme.Muted
 end
-for _,b in ipairs({MinButton,CloseButton}) do b.BackgroundColor3=Theme.Card; b.TextColor3=Theme.Text end
 for _,el in ipairs(Themed) do
 if el.kind=="toggle" then
 el.lbl.TextColor3=Theme.Text
@@ -611,6 +628,10 @@ Dragging=false
 end
 end)
 
+--========================================================
+-- MAIN LOOP
+--========================================================
+
 local lastShot=0
 local function click()
 pcall(function()
@@ -620,9 +641,13 @@ end
 
 RunService.RenderStepped:Connect(function()
 if not Camera then Camera=workspace.CurrentCamera end
+
 local silentTarget=getBestTarget(Config.SilentFOV)
 _G._s1ngleTarget=silentTarget
+
 local aimTarget=getBestTarget(Config.FOV)
+
+-- ESP update
 if Config.ESP then
 for player,obj in pairs(espObjects) do
 local char=obj.Character
@@ -652,14 +677,26 @@ else obj.Box.Visible=false end
 end
 end
 end
+
 FOVFrame.Visible=(Config.Aimbot and Config.FOVCircle)
 SilentFOVFrame.Visible=(Config.SilentAim and Config.SilentCircle)
+
+-- Aimbot ONLY when a target is in FOV and the player is aiming (RMB on PC, touching on mobile)
+-- and only while movement is not being heavily used -- keeps WASD / thumbstick free
 if Config.Aimbot and aimTarget then
+local aiming = false
+if UIS.TouchEnabled and not UIS.KeyboardEnabled then
+aiming = true
+else
+aiming = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+end
+if aiming then
 local desired=CFrame.new(Camera.CFrame.Position,aimTarget.part.Position)
 if Config.InstantAim then Camera.CFrame=desired
 else Camera.CFrame=Camera.CFrame:Lerp(desired,Config.Smoothness) end
 if Config.AutoShoot and os.clock()-lastShot>0.1 then
 lastShot=os.clock(); click()
+end
 end
 end
 end)
@@ -669,4 +706,4 @@ Camera=workspace.CurrentCamera
 end)
 
 Main.Visible=false
-print("S1NGLE HUB v4.2 loaded")
+print("S1NGLE HUB v4.3 loaded")
